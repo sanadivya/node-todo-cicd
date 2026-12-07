@@ -9,24 +9,25 @@ env:
 phases:
   install:
     runtime-versions:
-      nodejs: 12.2.0
+      nodejs: 22
     commands:
       - echo Installing Node.js and npm...
-      - n 12.2.0
+      - node --version
+      - npm --version
       - npm config set registry https://registry.npmjs.org/
 
   pre_build:
     commands:
       - echo Logging in to Docker Registry...
       - echo "$DOCKER_REGISTRY_PASSWORD" | docker login -u "$DOCKER_REGISTRY_USERNAME" --password-stdin "$DOCKER_REGISTRY_URL"
-      - IMAGE_REPO_NAME="tws-aws-cicd-demo"
+      - IMAGE_REPO_NAME="node-todo-aws-cicd-demo"
       - IMAGE_NAME="$DOCKER_REGISTRY_USERNAME/$IMAGE_REPO_NAME"
 
   build:
     commands:
       - echo Build started on `date`
       - echo Packaging application into a zip file...
-      - zip -r node-todo-app.zip * .[^.]* # Include all files and directories, including hidden files
+      - zip -r node-todo-app.zip . -x "node_modules/*" ".git/*" "node-todo-app.zip"
       - echo Building the Docker image...
       - docker build -t $IMAGE_NAME:latest .
 
@@ -35,18 +36,19 @@ phases:
       - echo Build completed on `date`
       - echo Pushing the Docker image...
       - docker push $IMAGE_NAME:latest
-      - echo Uploading zip file to S3 root location...
-      - aws s3 cp node-todo-app.zip s3://tws-aws-cicd-demo/node-todo-app/ # Upload zip file to the root of the bucket
+      - echo Uploading zip file to S3...
+      - aws s3 cp node-todo-app.zip s3://my-codepipeline-artifacts-divya/node-todo-app/
       - echo Writing image definitions file...
-      - printf '{"ImageURI":"%s", "Port":8000}' $IMAGE_NAME:latest > imageDefinitions.json
+      - printf '{"ImageURI":"%s:latest","Port":8000}' "$IMAGE_NAME" > imageDefinitions.json
       - cat imageDefinitions.json
 
 artifacts:
   files:
     - '**/*'
+    - 'imageDefinitions.json'
   base-directory: '.'
   discard-paths: no
-  exclude-patterns:
+  exclude-paths:
     - 'node_modules/**/*'
     - '.git/**/*'
     - '.gitignore'
